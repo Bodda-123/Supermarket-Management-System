@@ -7,7 +7,17 @@ internal sealed class StoreForm : Form
     private readonly InventoryTransactions transactions;
     private readonly PurchaseReceivingFacade receiving;
     private readonly IProductPricing pricing;
-    private readonly TabControl tabs = new() { Dock = DockStyle.Fill };
+    private static readonly Color Ink = Color.FromArgb(22, 46, 40);
+    private static readonly Color Forest = Color.FromArgb(18, 49, 39);
+    private static readonly Color Green = Color.FromArgb(19, 111, 78);
+    private static readonly Color Canvas = Color.FromArgb(241, 246, 243);
+    private static readonly Color Line = Color.FromArgb(218, 231, 224);
+    private readonly Panel workspace = new() { Dock = DockStyle.Fill };
+    private readonly Panel sidebar = new() { Dock = DockStyle.Left, Width = 182, BackColor = Forest };
+    private readonly Label pageTitle = new() { AutoSize = true, ForeColor = Ink, Font = new Font("Segoe UI", 20, FontStyle.Bold) };
+    private readonly Dictionary<Panel, Action> refreshPage = [];
+    private Panel? activePage;
+    private Button? activeLink;
     private readonly ComboBox roles = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
     private readonly ToolStripStatusLabel status = new("Ready");
 
@@ -22,18 +32,39 @@ internal sealed class StoreForm : Form
 
         Text = "Supermarket Management System";
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new(1080, 700);
-        MinimumSize = new(860, 550);
+        Size = new(1240, 780);
+        MinimumSize = new(960, 620);
         Font = new Font("Segoe UI", 10);
-        var header = Bar();
-        header.Dock = DockStyle.Top;
+        BackColor = Canvas;
+        ForeColor = Ink;
+
         roles.Items.AddRange(["Clerk", "Manager"]);
         roles.SelectedIndex = 0;
-        header.Controls.AddRange([Label("Demo role"), roles]);
-        var bottom = new StatusStrip();
+        var header = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, Height = 76, BackColor = Color.White,
+            ColumnCount = 2, RowCount = 1, Padding = new Padding(22, 0, 16, 0)
+        };
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        pageTitle.Anchor = AnchorStyles.Left;
+        var rolePicker = Bar(Label("Demo role"), roles);
+        rolePicker.Anchor = AnchorStyles.Right;
+        header.Controls.Add(pageTitle, 0, 0);
+        header.Controls.Add(rolePicker, 1, 0);
+        sidebar.Controls.Add(new Label
+        {
+            Text = "Supermarket", Dock = DockStyle.Top, Height = 76,
+            ForeColor = Color.White, Font = new Font("Segoe UI", 14, FontStyle.Bold),
+            TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(16, 0, 0, 0)
+        });
+        var bottom = new StatusStrip { BackColor = Color.White, SizingGrip = false };
         bottom.Items.Add(status);
-        Controls.Add(tabs);
-        Controls.Add(header);
+        var main = new Panel { Dock = DockStyle.Fill, BackColor = Canvas };
+        main.Controls.Add(workspace);
+        main.Controls.Add(header);
+        Controls.Add(main);
+        Controls.Add(sidebar);
         Controls.Add(bottom);
 
         Products();
@@ -71,7 +102,7 @@ internal sealed class StoreForm : Form
             status.Text = "Price changed.";
         }), Label("Search"), search, Button("Refresh", Refresh));
         search.TextChanged += (_, _) => Run(Refresh);
-        tab.Enter += (_, _) => Run(Refresh);
+        refreshPage[tab] = Refresh;
         Place(tab, grid, fields, actions);
         Refresh();
     }
@@ -91,7 +122,7 @@ internal sealed class StoreForm : Form
             contact.Clear();
             Refresh();
         })));
-        tab.Enter += (_, _) => Run(Refresh);
+        refreshPage[tab] = Refresh;
         Refresh();
     }
 
@@ -157,7 +188,7 @@ internal sealed class StoreForm : Form
             status.Text = $"Transaction #{id} recorded.";
         }), total);
         Place(tab, history, fields, actions);
-        tab.Enter += (_, _) => Run(Refresh);
+        refreshPage[tab] = Refresh;
         Refresh();
     }
 
@@ -182,7 +213,7 @@ internal sealed class StoreForm : Form
         }
         products.SelectedIndexChanged += (_, _) => Run(History);
         Place(tab, split, Bar(Label("Product history"), products, Button("Refresh", Refresh)));
-        tab.Enter += (_, _) => Run(Refresh);
+        refreshPage[tab] = Refresh;
         Refresh();
     }
 
@@ -216,7 +247,7 @@ internal sealed class StoreForm : Form
         { MessageBox.Show(this, ex.Message, "Supermarket", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
-    private static void Place(TabPage tab, Control content, params FlowLayoutPanel[] bars)
+    private static void Place(Panel tab, Control content, params FlowLayoutPanel[] bars)
     {
         tab.Controls.Add(content);
         foreach (var bar in bars.Reverse())
@@ -226,21 +257,54 @@ internal sealed class StoreForm : Form
         }
     }
 
-    private TabPage Page(string title)
+    private Panel Page(string title)
     {
-        var tab = new TabPage(title) { Padding = new Padding(10) };
-        tabs.TabPages.Add(tab);
-        return tab;
+        var page = new Panel { Dock = DockStyle.Fill, BackColor = Canvas, Padding = new Padding(18), Visible = false };
+        workspace.Controls.Add(page);
+        var link = new Button
+        {
+            Text = title, Dock = DockStyle.Top, Height = 46, FlatStyle = FlatStyle.Flat,
+            BackColor = Forest, ForeColor = Color.White, UseVisualStyleBackColor = false,
+            TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(16, 0, 0, 0),
+            Cursor = Cursors.Hand
+        };
+        link.FlatAppearance.BorderSize = 0;
+        link.FlatAppearance.MouseOverBackColor = Color.FromArgb(28, 72, 55);
+        sidebar.Controls.Add(link);
+        link.SendToBack();
+        link.Click += (_, _) => ShowPage(title, page, link);
+        if (activePage is null) ShowPage(title, page, link);
+        return page;
+    }
+
+    private void ShowPage(string title, Panel page, Button link)
+    {
+        activePage?.Hide();
+        if (activeLink is not null) activeLink.BackColor = Forest;
+        activePage = page;
+        activeLink = link;
+        pageTitle.Text = title;
+        link.BackColor = Green;
+        page.Show();
+        if (refreshPage.TryGetValue(page, out var refresh)) Run(refresh);
     }
 
     private Button Button(string text, Action action)
     {
-        var button = new Button { Text = text, AutoSize = true };
+        var secondary = text is "Refresh" or "Remove selected line" or "Change selected price";
+        var button = new Button
+        {
+            Text = text, AutoSize = true, MinimumSize = new Size(0, 34),
+            Padding = new Padding(10, 0, 10, 0), FlatStyle = FlatStyle.Flat,
+            BackColor = secondary ? Color.White : Green, ForeColor = secondary ? Ink : Color.White,
+            UseVisualStyleBackColor = false, Cursor = Cursors.Hand
+        };
+        button.FlatAppearance.BorderColor = secondary ? Line : Green;
         button.Click += (_, _) => Run(action);
         return button;
     }
 
-    private static Label Label(string text) => new() { Text = text, AutoSize = true, Margin = new Padding(6, 7, 4, 0) };
+    private static Label Label(string text) => new() { Text = text, AutoSize = true, ForeColor = Ink, Margin = new Padding(8, 8, 4, 0) };
     private static TextBox Input(int width = 95) => new() { Width = width };
     private static NumericUpDown Amount(int decimals = 2, int min = 0, int max = 1_000_000) =>
         new() { DecimalPlaces = decimals, Minimum = min, Maximum = max, Value = min, Width = 100 };
@@ -263,7 +327,7 @@ internal sealed class StoreForm : Form
 
     private static FlowLayoutPanel Bar(params Control[] controls)
     {
-        var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Padding = new Padding(5) };
+        var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Padding = new Padding(8), BackColor = Color.White };
         bar.Controls.AddRange(controls);
         return bar;
     }
@@ -274,7 +338,22 @@ internal sealed class StoreForm : Form
         {
             Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
             RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false
+            SelectionMode = DataGridViewSelectionMode.FullRowSelect, MultiSelect = false,
+            BackgroundColor = Color.White, BorderStyle = BorderStyle.FixedSingle, GridColor = Line,
+            CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+            EnableHeadersVisualStyles = false, ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None,
+            ColumnHeadersHeight = 42, RowTemplate = { Height = 38 },
+            DefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = Color.White, ForeColor = Ink, SelectionBackColor = Color.FromArgb(209, 235, 222),
+                SelectionForeColor = Ink, Padding = new Padding(8, 0, 8, 0)
+            },
+            AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle { BackColor = Color.FromArgb(248, 251, 249) },
+            ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle
+            {
+                BackColor = Forest, ForeColor = Color.White, SelectionBackColor = Forest,
+                Padding = new Padding(8, 0, 8, 0)
+            }
         };
         foreach (var column in columns)
         {
