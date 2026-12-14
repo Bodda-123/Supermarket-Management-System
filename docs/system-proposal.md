@@ -26,8 +26,8 @@ Store staff need to know what arrived from suppliers, what was sold, and how muc
 
 | Issue | Owner | Feature and design pattern | Ready when |
 | --- | --- | --- | --- |
-| 1 | **Abdulrahman** | **Product catalog and product types � Factory.** `ProductFactory` receives a `ProductType` and returns a `PieceProduct` or a `WeightProduct`. The rest of the program uses the abstract `Product`. | Six pieces at 30 EGP total 180 EGP. 250 g at 200 EGP per kilo total 50 EGP. |
-| 2 | **Syam** | **Suppliers and purchase receiving � Facade.** `PurchaseReceivingFacade` coordinates validation, the purchase record, inventory and movement history in one transaction. | Receiving 20 units adds 20 to inventory. An invalid purchase records no changes. |
+| 1 | **Syam** | **Product catalog and product types � Factory.** `ProductFactory` receives a `ProductType` and returns a `PieceProduct` or a `WeightProduct`. The rest of the program uses the abstract `Product`. | Six pieces at 30 EGP total 180 EGP. 250 g at 200 EGP per kilo total 50 EGP. |
+| 2 | **Abdulrahman** | **Suppliers and purchase receiving � Facade.** `PurchaseReceivingFacade` coordinates validation, the purchase record, inventory and movement history in one transaction. | Receiving 20 units adds 20 to inventory. An invalid purchase records no changes. |
 | 3 | **Malak** | **Sales and discounts � Strategy.** `ISalePricingStrategy` lets the sales workflow choose between `StandardPricing` and `PercentageDiscountPricing`. | Six items at 30 EGP total 180 EGP, or 162 EGP with 10% off. Insufficient stock rejects the sale. |
 | 4 | **Yomna** | **Stock overview and movement history � Iterator.** A movement history collection exposes an iterator that reads movements page by page and keeps paging logic out of the screen. | Low stock appears at 14 units with a threshold of 15. History shows the sale before the earlier receipt. |
 | 5 | **Munir** | **Product CSV import � Adapter.** `CsvProductImportAdapter` implements `IProductImportSource` and converts CSV rows to `ProductDraft` records for the catalog. | Valid rows import at zero stock. Invalid or duplicate rows display their row numbers. |

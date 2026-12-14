@@ -10,8 +10,8 @@ The starter opens a WinForms window. The listed features and SQLite persistence 
 
 ## Pick up your task
 
-- [Abdulrahman](https://github.com/Bodda-123/Supermarket-Management-System/issues/3)
-- [Syam](https://github.com/Bodda-123/Supermarket-Management-System/issues/4)
+- [Abdulrahman](https://github.com/Bodda-123/Supermarket-Management-System/issues/4)
+- [Syam](https://github.com/Bodda-123/Supermarket-Management-System/issues/3)
 - [Malak](https://github.com/Bodda-123/Supermarket-Management-System/issues/1)
 - [Yomna](https://github.com/Bodda-123/Supermarket-Management-System/issues/2)
 - [Munir](https://github.com/Bodda-123/Supermarket-Management-System/issues/5)
