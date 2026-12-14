@@ -1,16 +1,21 @@
 namespace SupermarketManagement;
 
-static class Program
+internal static class Program
 {
-    /// <summary>
-    ///  The main entry point for the application.
-    /// </summary>
     [STAThread]
-    static void Main()
+    private static void Main()
     {
-        // To customize application configuration such as set high DPI settings or default font,
-        // see https://aka.ms/applicationconfiguration.
         ApplicationConfiguration.Initialize();
-        Application.Run(new Form1());
-    }    
+        try
+        {
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SupermarketManagement");
+            Directory.CreateDirectory(directory);
+            using var db = new Database(Path.Combine(directory, "store.sqlite3"));
+            Application.Run(new StoreForm(db));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show(ex.Message, "Supermarket Management System", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
 }
