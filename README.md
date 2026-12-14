@@ -4,7 +4,7 @@ A single-store Windows Forms application for products, purchases, sales, invento
 
 ## Run on Windows
 
-Install Visual Studio with the .NET desktop development workload and the .NET 10 SDK. Clone the repository, open `SupermarketManagement.sln` and press F5. SQLite uses Windows' built-in driver and stores data under `%LOCALAPPDATA%/SupermarketManagement/store.sqlite3`.
+Install Visual Studio with the .NET desktop development workload and the .NET 10 SDK. Clone the repository, open `SupermarketManagement.sln` and press F5. SQLite uses Windows' built-in driver and stores data under `%LOCALAPPDATA%/SupermarketManagement/store-factory.sqlite3`.
 
 ## Demo
 
@@ -17,7 +17,7 @@ MILK,Milk,30.00,15
 
 2. Add a supplier in **Suppliers**. In **Purchases**, add 20 units of Milk, choose the supplier, and click **Receive purchase**.
 3. In **Sales**, add six units with a 10% discount. Confirm a total of 162.00 EGP. In **Stock history**, check 14 in stock and movements of −6 and +20.
-4. Try selling 15 units and verify stock is still 14. Select a product and try changing its price as Clerk, then switch to Manager and try again. The role selector demonstrates authorization and is intended for classroom use.
+4. Try selling 15 units and verify stock is still 14. Add a product with type Weight (price per kilo, quantity in grams) and sell 250 g of it.
 
 - [Class diagram and design patterns](docs/design.md)
 - [System proposal](docs/system-proposal.md)

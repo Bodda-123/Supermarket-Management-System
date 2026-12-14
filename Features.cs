@@ -5,20 +5,10 @@ using static SupermarketManagement.Database;
 
 namespace SupermarketManagement;
 
-internal record ProductDraft(string Sku, string Name, decimal Price, int Threshold);
-internal record Entry(string Sku, int Quantity, long UnitPrice);
-internal enum StoreRole { Clerk, Manager }
-
-internal sealed class Catalog(Database db)
+internal record Entry(string Sku, int Quantity, long UnitPrice, ProductType Type)
 {
-    public void Add(ProductDraft product)
-    {
-        if (string.IsNullOrWhiteSpace(product.Sku) || string.IsNullOrWhiteSpace(product.Name) || product.Threshold < 0)
-            throw new InvalidOperationException("Enter a SKU, a name and a valid reorder threshold.");
-        db.Query($"INSERT INTO products(sku,name,price,threshold) VALUES({Literal(product.Sku.Trim())},{Literal(product.Name.Trim())},{Money.Cents(product.Price)},{product.Threshold})");
-    }
-
-    public List<string[]> Products() => db.Query("SELECT sku,name,price,stock,threshold FROM products ORDER BY sku");
+    public Product Product => ProductFactory.CreateProduct(Type, Sku, UnitPrice);
+    public long Total => Product.GetTotal(Quantity);
 }
 
 internal static class Money
@@ -31,23 +21,6 @@ internal static class Money
     }
 
     public static string Display(long cents) => (cents / 100m).ToString("N2");
-}
-
-internal interface IProductPricing { void Change(string sku, decimal price); }
-internal sealed class ProductPricingService(Database db) : IProductPricing
-{
-    public void Change(string sku, decimal price) =>
-        db.Query($"UPDATE products SET price={Money.Cents(price)} WHERE sku={Literal(sku)}");
-}
-
-// Proxy: check permissions before calling the real pricing service.
-internal sealed class PriceAuthorizationProxy(IProductPricing target, Func<StoreRole> role) : IProductPricing
-{
-    public void Change(string sku, decimal price)
-    {
-        if (role() != StoreRole.Manager) throw new InvalidOperationException("Only a manager can change prices.");
-        target.Change(sku, price);
-    }
 }
 
 internal interface ISalePricingStrategy { long Calculate(long subtotal); }
@@ -76,12 +49,13 @@ internal sealed class InventoryTransactions(Database db)
             // Resolve sale prices inside the same transaction used to change stock.
             var actual = entries.Select(entry =>
             {
-                var row = db.Query($"SELECT price FROM products WHERE sku={Literal(entry.Sku)}");
+                var row = db.Query($"SELECT price,type FROM products WHERE sku={Literal(entry.Sku)}");
                 if (row.Count == 0) throw new InvalidOperationException($"Unknown SKU: {entry.Sku}");
-                return sale ? entry with { UnitPrice = Number(row[0][0]) } : entry;
+                var typed = entry with { Type = Enum.Parse<ProductType>(row[0][1]) };
+                return sale ? typed with { UnitPrice = Number(row[0][0]) } : typed;
             }).ToList();
 
-            var total = pricing.Calculate(actual.Sum(item => checked(item.Quantity * item.UnitPrice)));
+            var total = pricing.Calculate(actual.Sum(item => item.Total));
             var supplierId = supplier?.ToString(CultureInfo.InvariantCulture) ?? "NULL";
             db.Query($"INSERT INTO transactions(kind,supplier,total) VALUES({Literal(kind)},{supplierId},{total})");
             var id = Number(db.Query("SELECT last_insert_rowid()")[0][0]);

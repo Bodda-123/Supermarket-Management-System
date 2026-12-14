@@ -10,7 +10,7 @@ internal static class Program
         {
             var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SupermarketManagement");
             Directory.CreateDirectory(directory);
-            using var db = new Database(Path.Combine(directory, "store.sqlite3"));
+            using var db = new Database(Path.Combine(directory, "store-factory.sqlite3"));
             Application.Run(new StoreForm(db));
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)

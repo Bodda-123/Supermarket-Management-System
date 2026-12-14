@@ -21,7 +21,8 @@ internal sealed class Database : IDisposable
                 sku TEXT PRIMARY KEY COLLATE NOCASE, name TEXT NOT NULL,
                 price INTEGER NOT NULL CHECK(price >= 0),
                 stock INTEGER NOT NULL DEFAULT 0 CHECK(stock >= 0),
-                threshold INTEGER NOT NULL CHECK(threshold >= 0));
+                threshold INTEGER NOT NULL CHECK(threshold >= 0),
+                type TEXT NOT NULL DEFAULT 'Piece' CHECK(type IN ('Piece','Weight')));
             CREATE TABLE IF NOT EXISTS suppliers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, contact TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS transactions (
                 id INTEGER PRIMARY KEY, kind TEXT NOT NULL, supplier INTEGER REFERENCES suppliers(id),

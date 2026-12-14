@@ -6,7 +6,6 @@ internal sealed class StoreForm : Form
     private readonly Catalog catalog;
     private readonly InventoryTransactions transactions;
     private readonly PurchaseReceivingFacade receiving;
-    private readonly IProductPricing pricing;
     private static readonly Color Ink = Color.FromArgb(22, 46, 40);
     private static readonly Color Forest = Color.FromArgb(18, 49, 39);
     private static readonly Color Green = Color.FromArgb(19, 111, 78);
@@ -18,7 +17,6 @@ internal sealed class StoreForm : Form
     private readonly Dictionary<Panel, Action> refreshPage = [];
     private Panel? activePage;
     private Button? activeLink;
-    private readonly ComboBox roles = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 140 };
     private readonly ToolStripStatusLabel status = new("Ready");
 
     public StoreForm(Database database)
@@ -27,8 +25,6 @@ internal sealed class StoreForm : Form
         catalog = new(db);
         transactions = new(db);
         receiving = new(transactions);
-        pricing = new PriceAuthorizationProxy(new ProductPricingService(db),
-            () => roles.SelectedIndex == 1 ? StoreRole.Manager : StoreRole.Clerk);
 
         Text = "Supermarket Management System";
         StartPosition = FormStartPosition.CenterScreen;
@@ -38,8 +34,6 @@ internal sealed class StoreForm : Form
         BackColor = Canvas;
         ForeColor = Ink;
 
-        roles.Items.AddRange(["Clerk", "Manager"]);
-        roles.SelectedIndex = 0;
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Top, Height = 76, BackColor = Color.White,
@@ -48,10 +42,7 @@ internal sealed class StoreForm : Form
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         pageTitle.Anchor = AnchorStyles.Left;
-        var rolePicker = Bar(Label("Demo role"), roles);
-        rolePicker.Anchor = AnchorStyles.Right;
         header.Controls.Add(pageTitle, 0, 0);
-        header.Controls.Add(rolePicker, 1, 0);
         sidebar.Controls.Add(new Label
         {
             Text = "Supermarket", Dock = DockStyle.Top, Height = 76,
@@ -78,26 +69,33 @@ internal sealed class StoreForm : Form
     private void Products()
     {
         var tab = Page("Products");
-        var grid = Grid("SKU", "Name", "Price (EGP)", "In stock", "Reorder at");
+        var grid = Grid("SKU", "Name", "Type", "Price (EGP)", "In stock", "Reorder at");
         var sku = Input();
         var name = Input(160);
         var price = Amount();
         var threshold = Amount(0);
+        var type = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 100 };
+        type.Items.AddRange([ProductType.Piece, ProductType.Weight]);
+        type.SelectedIndex = 0;
         var search = Input(160);
         void Refresh() => FillGrid(grid, catalog.Products()
             .Where(row => row[0].Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)
                 || row[1].Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase))
-            .Select(row => new[] { row[0], row[1], Money.Display(Database.Number(row[2])), row[3], row[4] }));
+            .Select(row =>
+            {
+                var product = FromRow(row);
+                return new[] { row[0], row[1], row[5], product.ShowPrice(), product.ShowQuantity(row[3]), product.ShowQuantity(row[4]) };
+            }));
         var fields = Bar(Label("SKU"), sku, Label("Name"), name, Label("Price"), price,
-            Label("Reorder at"), threshold);
+            Label("Reorder at"), threshold, Label("Type"), type);
         var actions = Bar(Button("Add product", () =>
         {
-            catalog.Add(new(sku.Text, name.Text, price.Value, (int)threshold.Value));
+            catalog.Add(new(sku.Text, name.Text, price.Value, (int)threshold.Value, (ProductType)type.SelectedItem!));
             Refresh();
             status.Text = "Product added.";
         }), Button("Change selected price", () =>
         {
-            pricing.Change(Selected(grid), price.Value);
+            catalog.ChangePrice(Selected(grid), price.Value);
             Refresh();
             status.Text = "Price changed.";
         }), Label("Search"), search, Button("Refresh", Refresh));
@@ -106,6 +104,9 @@ internal sealed class StoreForm : Form
         Place(tab, grid, fields, actions);
         Refresh();
     }
+
+    private static Product FromRow(string[] row) =>
+        ProductFactory.CreateProduct(Enum.Parse<ProductType>(row[5]), row[1], Database.Number(row[2]));
 
     private void Suppliers()
     {
@@ -151,8 +152,8 @@ internal sealed class StoreForm : Form
             ? new PercentageDiscountPricing(discount.Value) : new StandardPricing();
         void DrawCart()
         {
-            FillGrid(cart, entries.Select(e => new[] { e.Sku, e.Quantity.ToString(), Money.Display(e.UnitPrice) }));
-            total.Text = $"Total: {Money.Display(Strategy().Calculate(entries.Sum(e => e.Quantity * e.UnitPrice)))} EGP";
+            FillGrid(cart, entries.Select(e => new[] { e.Sku, e.Product.ShowQuantity(e.Quantity.ToString()), e.Product.ShowPrice() }));
+            total.Text = $"Total: {Money.Display(Strategy().Calculate(entries.Sum(e => e.Total)))} EGP";
         }
         void Refresh()
         {
@@ -163,7 +164,7 @@ internal sealed class StoreForm : Form
             FillGrid(records, db.Query($"SELECT t.id,t.created,t.total,COALESCE(s.name,'') FROM transactions t LEFT JOIN suppliers s ON s.id=t.supplier WHERE t.kind={kind} ORDER BY t.id DESC")
                 .Select(r => new[] { r[0], r[1], Money.Display(Database.Number(r[2])), r[3] }));
         }
-        var fields = Bar(Label("Product"), products, Label("Quantity"), quantity);
+        var fields = Bar(Label("Product"), products, Label("Quantity (pcs or g)"), quantity);
         if (!sale) fields.Controls.AddRange([Label("Unit cost"), cost, Label("Supplier"), supplier]);
         else fields.Controls.AddRange([Label("Discount %"), discount]);
         discount.ValueChanged += (_, _) => Run(DrawCart);
@@ -171,7 +172,7 @@ internal sealed class StoreForm : Form
         {
             var product = Pick(products);
             var row = catalog.Products().First(p => p[0] == product);
-            entries.Add(new(product, (int)quantity.Value, sale ? Database.Number(row[2]) : Money.Cents(cost.Value)));
+            entries.Add(new(product, (int)quantity.Value, sale ? Database.Number(row[2]) : Money.Cents(cost.Value), Enum.Parse<ProductType>(row[5])));
             DrawCart();
         }), Button("Remove selected line", () =>
         {
@@ -208,7 +209,7 @@ internal sealed class StoreForm : Form
             var rows = catalog.Products();
             Populate(products, rows.Select(p => new Choice(p[0], $"{p[0]} | {p[1]}")));
             FillGrid(low, rows.Where(p => Database.Number(p[3]) <= Database.Number(p[4]))
-                .Select(p => new[] { p[0], p[1], p[3], p[4] }));
+                .Select(p => new[] { p[0], p[1], FromRow(p).ShowQuantity(p[3]), FromRow(p).ShowQuantity(p[4]) }));
             History();
         }
         products.SelectedIndexChanged += (_, _) => Run(History);
