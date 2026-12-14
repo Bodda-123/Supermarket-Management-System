@@ -1,6 +1,7 @@
 namespace SupermarketManagement;
 
-// Facade: receiving a purchase exposes one operation to the UI.
+// Facade Pattern
+// the form calls one method to receive a purchase
 internal sealed class PurchaseReceivingFacade(InventoryTransactions transactions)
 {
     public long ReceivePurchase(long supplier, IReadOnlyList<Entry> entries) =>

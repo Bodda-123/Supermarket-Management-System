@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace SupermarketManagement;
 
+// opens the SQLite database and runs the queries
 internal sealed class Database : IDisposable
 {
     private IntPtr handle;
@@ -14,6 +15,7 @@ internal sealed class Database : IDisposable
             Dispose();
             throw new InvalidOperationException("Could not open the SQLite database.");
         }
+        // create the tables the first time
         Query("""
             PRAGMA foreign_keys = ON;
             PRAGMA busy_timeout = 5000;
@@ -35,9 +37,11 @@ internal sealed class Database : IDisposable
             """);
     }
 
+    // run SQL and return the rows
     public List<string[]> Query(string sql)
     {
         List<string[]> rows = [];
+        // SQLite calls this for every row
         RowCallback callback = (_, count, values, _) =>
         {
             var row = new string[count];
@@ -53,6 +57,7 @@ internal sealed class Database : IDisposable
         throw new InvalidOperationException(message);
     }
 
+    // if there is an error, undo everything
     public T Transaction<T>(Func<T> action)
     {
         Query("BEGIN IMMEDIATE");
@@ -69,9 +74,11 @@ internal sealed class Database : IDisposable
         }
     }
 
+    // make the text safe in SQL
     public static string Literal(string value) =>
         "CAST(X'" + Convert.ToHexString(System.Text.Encoding.UTF8.GetBytes(value)) + "' AS TEXT)";
     public static long Number(string value) => long.Parse(value, CultureInfo.InvariantCulture);
+    // close the database
     public void Dispose()
     {
         if (handle == IntPtr.Zero) return;
@@ -79,6 +86,7 @@ internal sealed class Database : IDisposable
         handle = IntPtr.Zero;
     }
 
+    // SQLite functions from Windows
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     private delegate int RowCallback(IntPtr context, int count, IntPtr values, IntPtr names);
     [DllImport("winsqlite3.dll", EntryPoint = "sqlite3_open_v2", CallingConvention = CallingConvention.Cdecl)]

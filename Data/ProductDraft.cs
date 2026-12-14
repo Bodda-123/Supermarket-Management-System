@@ -1,6 +1,6 @@
 namespace SupermarketManagement;
 
-// The data entered for a new product
+// data of a new product before saving it
 class ProductDraft
 {
     public string Sku { get; }

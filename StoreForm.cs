@@ -1,11 +1,13 @@
 namespace SupermarketManagement;
 
+// main form, has all the screens
 internal sealed class StoreForm : Form
 {
     private readonly Database db;
     private readonly Catalog catalog;
     private readonly InventoryTransactions transactions;
     private readonly PurchaseReceivingFacade receiving;
+    // colors
     private static readonly Color Ink = Color.FromArgb(22, 46, 40);
     private static readonly Color Forest = Color.FromArgb(18, 49, 39);
     private static readonly Color Green = Color.FromArgb(19, 111, 78);
@@ -34,6 +36,7 @@ internal sealed class StoreForm : Form
         BackColor = Canvas;
         ForeColor = Ink;
 
+        // top bar
         var header = new TableLayoutPanel
         {
             Dock = DockStyle.Top, Height = 76, BackColor = Color.White,
@@ -49,6 +52,7 @@ internal sealed class StoreForm : Form
             ForeColor = Color.White, Font = new Font("Segoe UI", 14, FontStyle.Bold),
             TextAlign = ContentAlignment.MiddleLeft, Padding = new Padding(16, 0, 0, 0)
         });
+        // status bar
         var bottom = new StatusStrip { BackColor = Color.White, SizingGrip = false };
         bottom.Items.Add(status);
         var main = new Panel { Dock = DockStyle.Fill, BackColor = Canvas };
@@ -58,6 +62,7 @@ internal sealed class StoreForm : Form
         Controls.Add(sidebar);
         Controls.Add(bottom);
 
+        // create the screens
         Products();
         Suppliers();
         Order(false);
@@ -66,6 +71,7 @@ internal sealed class StoreForm : Form
         Import();
     }
 
+    // products screen
     private void Products()
     {
         var tab = Page("Products");
@@ -78,6 +84,7 @@ internal sealed class StoreForm : Form
         type.Items.AddRange([ProductType.Piece, ProductType.Weight]);
         type.SelectedIndex = 0;
         var search = Input(160);
+        // show the products that match the search
         void Refresh() => FillGrid(grid, catalog.Products()
             .Where(row => row[0].Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase)
                 || row[1].Contains(search.Text.Trim(), StringComparison.OrdinalIgnoreCase))
@@ -105,9 +112,11 @@ internal sealed class StoreForm : Form
         Refresh();
     }
 
+    // create the product using the factory
     private static Product FromRow(string[] row) =>
         ProductFactory.CreateProduct(Enum.Parse<ProductType>(row[5]), row[1], Database.Number(row[2]));
 
+    // suppliers screen
     private void Suppliers()
     {
         var tab = Page("Suppliers");
@@ -127,11 +136,13 @@ internal sealed class StoreForm : Form
         Refresh();
     }
 
+    // item in a combo box
     private record Choice(string Key, string Name)
     {
         public override string ToString() => Name;
     }
 
+    // sales and purchases screen, sale = true for sales
     private void Order(bool sale)
     {
         var tab = Page(sale ? "Sales" : "Purchases");
@@ -148,8 +159,10 @@ internal sealed class StoreForm : Form
         var cost = Amount();
         var discount = Amount(2, 0, 100);
         var total = Label("Total: 0.00 EGP");
+        // choose the pricing strategy
         ISalePricingStrategy Strategy() => sale && discount.Value > 0
             ? new PercentageDiscountPricing(discount.Value) : new StandardPricing();
+        // show the lines and the total
         void DrawCart()
         {
             FillGrid(cart, entries.Select(e => new[] { e.Sku, e.Product.ShowQuantity(e.Quantity.ToString()), e.Product.ShowPrice() }));
@@ -181,6 +194,7 @@ internal sealed class StoreForm : Form
             DrawCart();
         }), Button(sale ? "Confirm sale" : "Receive purchase", () =>
         {
+            // save the sale, or receive the purchase using the facade
             var id = sale ? transactions.Save("Sale", null, entries, Strategy())
                 : receiving.ReceivePurchase(Database.Number(Pick(supplier)), entries);
             entries.Clear();
@@ -193,6 +207,7 @@ internal sealed class StoreForm : Form
         Refresh();
     }
 
+    // stock history screen
     private void Stock()
     {
         var tab = Page("Stock history");
@@ -203,11 +218,13 @@ internal sealed class StoreForm : Form
         split.Panel1.Controls.Add(low);
         split.Panel1.Controls.Add(new Label { Text = "Low stock", Dock = DockStyle.Top, Height = 26 });
         split.Panel2.Controls.Add(grid);
+        // show the movements using the iterator
         void History() => FillGrid(grid, products.SelectedItem is Choice c ? new MovementHistory(db, c.Key) : []);
         void Refresh()
         {
             var rows = catalog.Products();
             Populate(products, rows.Select(p => new Choice(p[0], $"{p[0]} | {p[1]}")));
+            // products that need reorder
             FillGrid(low, rows.Where(p => Database.Number(p[3]) <= Database.Number(p[4]))
                 .Select(p => new[] { p[0], p[1], FromRow(p).ShowQuantity(p[3]), FromRow(p).ShowQuantity(p[4]) }));
             History();
@@ -218,6 +235,7 @@ internal sealed class StoreForm : Form
         Refresh();
     }
 
+    // CSV import screen
     private void Import()
     {
         var tab = Page("CSV import");
@@ -226,6 +244,7 @@ internal sealed class StoreForm : Form
         {
             using var picker = new OpenFileDialog { Filter = "CSV files (*.csv)|*.csv" };
             if (picker.ShowDialog(this) != DialogResult.OK) return;
+            // read the file using the adapter
             IProductImportSource source = new CsvProductImportAdapter(picker.FileName);
             grid.Rows.Clear();
             foreach (var row in source.Read())
@@ -241,6 +260,7 @@ internal sealed class StoreForm : Form
         }), Label("Columns: sku,name,price,threshold")));
     }
 
+    // run the action and show a message if there is an error
     private void Run(Action action)
     {
         try { action(); }
@@ -248,6 +268,7 @@ internal sealed class StoreForm : Form
         { MessageBox.Show(this, ex.Message, "Supermarket", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
     }
 
+    // add the controls to the screen
     private static void Place(Panel tab, Control content, params FlowLayoutPanel[] bars)
     {
         tab.Controls.Add(content);
@@ -258,6 +279,7 @@ internal sealed class StoreForm : Form
         }
     }
 
+    // make a new screen and its button in the sidebar
     private Panel Page(string title)
     {
         var page = new Panel { Dock = DockStyle.Fill, BackColor = Canvas, Padding = new Padding(18), Visible = false };
@@ -278,6 +300,7 @@ internal sealed class StoreForm : Form
         return page;
     }
 
+    // open a screen and hide the old one
     private void ShowPage(string title, Panel page, Button link)
     {
         activePage?.Hide();
@@ -290,6 +313,7 @@ internal sealed class StoreForm : Form
         if (refreshPage.TryGetValue(page, out var refresh)) Run(refresh);
     }
 
+    // small methods to make the controls
     private Button Button(string text, Action action)
     {
         var secondary = text is "Refresh" or "Remove selected line" or "Change selected price";
@@ -311,6 +335,7 @@ internal sealed class StoreForm : Form
         new() { DecimalPlaces = decimals, Minimum = min, Maximum = max, Value = min, Width = 100 };
     private static ComboBox Choices() => new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 170 };
 
+    // fill the combo box and keep the old selection
     private static void Populate(ComboBox list, IEnumerable<Choice> choices)
     {
         var prior = (list.SelectedItem as Choice)?.Key;
@@ -320,9 +345,11 @@ internal sealed class StoreForm : Form
         if (items.Length > 0) list.SelectedIndex = Math.Max(0, Array.FindIndex(items, item => item.Key == prior));
     }
 
+    // get the selected item
     private static string Pick(ComboBox list) => (list.SelectedItem as Choice)?.Key
         ?? throw new InvalidOperationException("Select an item first.");
 
+    // get the selected row
     private static string Selected(DataGridView grid) => grid.CurrentRow?.Cells[0].Value?.ToString()
         ?? throw new InvalidOperationException("Select a product first.");
 
@@ -333,6 +360,7 @@ internal sealed class StoreForm : Form
         return bar;
     }
 
+    // make a table with these columns
     private static DataGridView Grid(params string[] columns)
     {
         var grid = new DataGridView
@@ -364,6 +392,7 @@ internal sealed class StoreForm : Form
         return grid;
     }
 
+    // clear the table and add the new rows
     private static void FillGrid(DataGridView grid, IEnumerable<string[]> rows)
     {
         grid.Rows.Clear();

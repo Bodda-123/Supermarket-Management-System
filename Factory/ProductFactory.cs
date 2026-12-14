@@ -1,6 +1,7 @@
 namespace SupermarketManagement;
 
-// Factory Pattern: the factory decides which product class to create
+// Factory Pattern
+// creates the product based on its type
 static class ProductFactory
 {
     public static Product CreateProduct(ProductType type, string name, long price)
